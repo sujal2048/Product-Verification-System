@@ -1,0 +1,26 @@
+# Runs only RabbitMQ + Redis in containers.
+# PostgreSQL is NOT included here because I already have it locally
+# on Windows (C:\Program Files\PostgreSQL\18). Point application.properties
+# at that instance instead (see README.md).
+version: "3.8"
+services:
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: warehouse-rabbitmq
+    ports:
+      - "5672:5672"    # AMQP
+      - "15672:15672"  # Management UI: http://localhost:15672 (guest/guest)
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+
+  redis:
+    image: redis:7-alpine
+    container_name: warehouse-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+volumes:
+  rabbitmq_data:
+  redis_data:

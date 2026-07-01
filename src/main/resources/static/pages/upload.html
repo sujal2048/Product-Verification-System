@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bulk Upload - Product Verification System</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="container">
+  <div class="topbar" id="topbar"></div>
+
+  <div class="card">
+    <h2>Bulk Product Upload (CSV)</h2>
+    <p><small class="hint">Required columns: WID, EAN, Manufacturing_Date, Expiry_Date. Files with millions of rows are supported — the import runs asynchronously in the background.</small></p>
+    <input type="file" id="csvFile" accept=".csv">
+    <button onclick="upload()">Upload &amp; Start Import</button>
+  </div>
+
+  <div class="card" id="statusCard" style="display:none;">
+    <h2>Import Progress <span id="statusBadge" class="badge pending">PENDING</span></h2>
+    <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+    <table>
+      <tr><td>Total rows read</td><td id="total">0</td></tr>
+      <tr><td>Processed</td><td id="processed">0</td></tr>
+      <tr><td>Inserted (new)</td><td id="inserted">0</td></tr>
+      <tr><td>Updated (existing WID)</td><td id="updated">0</td></tr>
+      <tr><td>Failed / rejected</td><td id="failed">0</td></tr>
+    </table>
+    
+    <button id="errorLink" class="secondary" style="display:none;" onclick="downloadErrors()">Download error report</button>
+    <p id="jobErrorMsg" style="color:#fca5a5; display:none;"></p>
+  </div>
+</div>
+<script src="/js/common.js"></script>
+<script>
+requireAuth();
+renderTopbar('Bulk Upload');
+let pollTimer = null;
+
+async function upload() {
+  const fileInput = document.getElementById('csvFile');
+  if (!fileInput.files.length) { alert('Choose a CSV file first'); return; }
+  const formData = new FormData();
+  formData.append('file', fileInput.files[0]);
+
+  const res = await api('/api/admin/products/upload', { method: 'POST', body: formData });
+  if (!res.ok) { alert('Upload failed: ' + (await res.text())); return; }
+  const data = await res.json();
+  document.getElementById('statusCard').style.display = 'block';
+  poll(data.jobId);
+}
+
+async function poll(jobId) {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(async () => {
+    const res = await api('/api/admin/products/upload/' + jobId + '/status');
+    const s = await res.json();
+    document.getElementById('total').innerText = s.totalRows;
+    document.getElementById('processed').innerText = s.processedRows;
+    document.getElementById('inserted').innerText = s.insertedRows;
+    document.getElementById('updated').innerText = s.updatedRows;
+    document.getElementById('failed').innerText = s.failedRows;
+
+    const badge = document.getElementById('statusBadge');
+    badge.innerText = s.status;
+    badge.className = 'badge ' + (s.status === 'COMPLETED' ? 'ok' : s.status === 'FAILED' ? 'err' : 'pending');
+
+    const pct = s.totalRows > 0 ? Math.min(100, Math.round((s.processedRows / s.totalRows) * 100)) : (s.status === 'PENDING' ? 5 : 50);
+    document.getElementById('progressFill').style.width = pct + '%';
+
+    if (s.errorFileUrl) {
+      currentErrorUrl = s.errorFileUrl;
+      document.getElementById('errorLink').style.display = 'inline-block';
+    }
+
+    const msgEl = document.getElementById('jobErrorMsg');
+    if (s.status === 'FAILED' && s.errorMessage) {
+      msgEl.innerText = 'Error: ' + s.errorMessage;
+      msgEl.style.display = 'block';
+    } else {
+      msgEl.style.display = 'none';
+    }
+
+    if (s.status === 'COMPLETED' || s.status === 'FAILED') {
+      clearInterval(pollTimer);
+    }
+  }, 1500);
+}
+
+let currentErrorUrl = null;
+async function downloadErrors() {
+  if (!currentErrorUrl) return;
+  const res = await api(currentErrorUrl);
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'upload-errors.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+}
+</script>
+</body>
+</html>

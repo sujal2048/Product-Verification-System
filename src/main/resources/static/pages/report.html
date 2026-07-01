@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reports - Product Verification System</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="container" style="max-width:1000px;">
+  <div class="topbar" id="topbar"></div>
+
+  <div class="card">
+    <h2>Verification Activity Report</h2>
+    <div class="row">
+      <div>
+        <label>Start Date</label>
+        <input id="startDate" type="date">
+      </div>
+      <div>
+        <label>End Date</label>
+        <input id="endDate" type="date">
+      </div>
+    </div>
+    <div class="row">
+      <button onclick="loadReport(0)">Generate Report</button>
+      <button class="secondary" onclick="exportCsv()">Export Full CSV</button>
+    </div>
+  </div>
+
+  <div class="card" id="resultsCard" style="display:none;">
+    <h2>Results (<span id="totalCount"></span> total)</h2>
+    <table id="resultsTable">
+      <thead><tr><th>WID</th><th>EAN</th><th>Operator</th><th>Verified At</th><th>Found</th><th>Photo</th></tr></thead>
+      <tbody id="resultsBody"></tbody>
+    </table>
+    <div class="row" style="margin-top:12px;">
+      <button class="secondary" onclick="prevPage()">Previous</button>
+      <button class="secondary" onclick="nextPage()">Next</button>
+    </div>
+    <p><small class="hint" id="pageInfo"></small></p>
+  </div>
+</div>
+<script src="/js/common.js"></script>
+<script>
+requireAuth();
+renderTopbar('Reports');
+
+let currentPage = 0;
+let totalPages = 0;
+
+// default to last 30 days
+const today = new Date();
+const thirtyDaysAgo = new Date(today.getTime() - 30*24*60*60*1000);
+document.getElementById('endDate').value = today.toISOString().slice(0,10);
+document.getElementById('startDate').value = thirtyDaysAgo.toISOString().slice(0,10);
+
+async function loadReport(page) {
+  const startDate = document.getElementById('startDate').value;
+  const endDate = document.getElementById('endDate').value;
+  if (!startDate || !endDate) { alert('Pick both dates'); return; }
+
+  const res = await api(`/api/reports/verifications?startDate=${startDate}&endDate=${endDate}&page=${page}&size=50`);
+  const data = await res.json();
+  currentPage = data.page;
+  totalPages = data.totalPages;
+
+  document.getElementById('resultsCard').style.display = 'block';
+  document.getElementById('totalCount').innerText = data.totalElements;
+  document.getElementById('pageInfo').innerText = `Page ${data.page + 1} of ${Math.max(1, data.totalPages)}`;
+
+  const body = document.getElementById('resultsBody');
+  body.innerHTML = data.rows.map(r => `
+    <tr>
+      <td>${r.wid}</td>
+      <td>${r.ean || '—'}</td>
+      <td>${r.operatorUsername}</td>
+      <td>${new Date(r.verifiedAt).toLocaleString()}</td>
+      <td><span class="badge ${r.found ? 'ok' : 'err'}">${r.found ? 'FOUND' : 'MISSING'}</span></td>
+      <td>${r.photoUrl ? `<a href="#" onclick="viewPhoto('${r.photoUrl}');return false;">View</a>` : '—'}</td>
+    </tr>`).join('');
+}
+
+function prevPage() { if (currentPage > 0) loadReport(currentPage - 1); }
+function nextPage() { if (currentPage + 1 < totalPages) loadReport(currentPage + 1); }
+
+async function viewPhoto(url) {
+  const res = await api(url);
+  const blob = await res.blob();
+  window.open(URL.createObjectURL(blob), '_blank');
+}
+
+async function exportCsv() {
+  const startDate = document.getElementById('startDate').value;
+  const endDate = document.getElementById('endDate').value;
+  const res = await api(`/api/reports/verifications/export?startDate=${startDate}&endDate=${endDate}`);
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `verification-report-${startDate}-to-${endDate}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+</script>
+</body>
+</html>

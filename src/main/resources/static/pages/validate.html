@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Validate - Product Verification System</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="container">
+  <div class="topbar" id="topbar"></div>
+
+  <div class="card">
+    <h2>Scan / Enter WID</h2>
+    <label>Warehouse ID (WID)</label>
+    <input id="wid" placeholder="Scan barcode or type WID" autofocus>
+
+    <label>Photo of physical product (optional but recommended)</label>
+    <input id="photo" type="file" accept="image/*" capture="environment" onchange="previewPhoto()">
+    <img id="preview">
+
+    <button onclick="submitValidation()">Verify</button>
+  </div>
+
+  <div class="card" id="resultCard" style="display:none;">
+    <h2>Result <span id="resultBadge" class="badge"></span></h2>
+    <table>
+      <tr><td>WID</td><td id="rWid"></td></tr>
+      <tr><td>EAN</td><td id="rEan"></td></tr>
+      <tr><td>Manufacturing Date</td><td id="rMfg"></td></tr>
+      <tr><td>Expiry Date</td><td id="rExp"></td></tr>
+      <tr><td>Verified At</td><td id="rTime"></td></tr>
+    </table>
+  </div>
+</div>
+<script src="/js/common.js"></script>
+<script>
+requireAuth();
+renderTopbar('Validate');
+
+document.getElementById('wid').addEventListener('keypress', (e) => {
+  if (e.key === 'Enter') submitValidation();
+});
+
+function previewPhoto() {
+  const file = document.getElementById('photo').files[0];
+  const img = document.getElementById('preview');
+  if (file) {
+    img.src = URL.createObjectURL(file);
+    img.style.display = 'block';
+  } else {
+    img.style.display = 'none';
+  }
+}
+
+async function submitValidation() {
+  const wid = document.getElementById('wid').value.trim();
+  if (!wid) return;
+  const formData = new FormData();
+  formData.append('wid', wid);
+  const photoFile = document.getElementById('photo').files[0];
+  if (photoFile) formData.append('photo', photoFile);
+
+  const res = await api('/api/validate', { method: 'POST', body: formData });
+  const data = await res.json();
+
+  document.getElementById('resultCard').style.display = 'block';
+  document.getElementById('rWid').innerText = data.wid;
+  document.getElementById('rEan').innerText = data.ean || '—';
+  document.getElementById('rMfg').innerText = data.manufacturingDate || '—';
+  document.getElementById('rExp').innerText = data.expiryDate || '—';
+  document.getElementById('rTime').innerText = new Date(data.verifiedAt).toLocaleString();
+
+  const badge = document.getElementById('resultBadge');
+  if (data.found) {
+    badge.innerText = 'FOUND — compare against label';
+    badge.className = 'badge ok';
+  } else {
+    badge.innerText = 'NOT FOUND IN SYSTEM';
+    badge.className = 'badge err';
+  }
+
+  // reset for next scan
+  document.getElementById('wid').value = '';
+  document.getElementById('photo').value = '';
+  document.getElementById('preview').style.display = 'none';
+  document.getElementById('wid').focus();
+}
+</script>
+</body>
+</html>

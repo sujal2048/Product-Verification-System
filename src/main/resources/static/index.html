@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Login - Product Verification System</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div class="container" style="max-width:420px; padding-top:80px;">
+  <div class="card">
+    <h1>Sign in</h1>
+    <label>Username</label>
+    <input id="username" value="admin">
+    <label>Password</label>
+    <input id="password" type="password" value="Admin@123">
+    <button onclick="login()">Login</button>
+    <p id="error" style="color:#fca5a5; margin-top:12px;"></p>
+    <small class="hint">Default seed accounts: admin / Admin@123 (ADMIN), operator1 / Operator@123 (OPERATOR)</small>
+  </div>
+</div>
+<script src="/js/common.js"></script>
+<script>
+async function login() {
+  const username = document.getElementById('username').value;
+  const password = document.getElementById('password').value;
+  const res = await fetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password })
+  });
+  if (!res.ok) {
+    document.getElementById('error').innerText = 'Invalid credentials';
+    return;
+  }
+  const data = await res.json();
+  localStorage.setItem('token', data.token);
+  localStorage.setItem('username', data.username);
+  localStorage.setItem('role', data.role);
+  window.location.href = data.role === 'ADMIN' ? '/pages/upload.html' : '/pages/validate.html';
+}
+</script>
+</body>
+</html>
